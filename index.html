@@ -143,7 +143,6 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
   max-width: 780px; margin: 0 auto;
 }
 .hero h1 em { font-style: italic; font-weight: 400; color: var(--gold); }
-.lead { margin: 22px auto 0; max-width: 560px; font-size: 19px; color: var(--muted); font-family: var(--serif); }
 
 .big-search {
   position: relative; display: block; max-width: 560px; margin: 40px auto 0;
@@ -166,6 +165,25 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
 .stat strong { color: var(--fg); font-weight: 600; }
 .search-info { margin-top: 14px; font-size: 13px; color: var(--muted); min-height: 20px; }
 .search-info button { background: none; border: 0; text-decoration: underline; cursor: pointer; color: var(--fg); }
+
+/* ---------- Arama modu: sonuçlar arama kutusunun hemen altında ---------- */
+body.araniyor .hero { padding: 28px 0 4px; }
+body.araniyor .hero .eyebrow,
+body.araniyor .hero h1,
+body.araniyor .stats,
+body.araniyor #gununTerimi,
+body.araniyor #harfler,
+body.araniyor #alanlar,
+body.araniyor .block-head p { display: none; }
+body.araniyor .big-search { margin-top: 0; }
+body.araniyor .block { padding: 20px 0 8px; }
+body.araniyor .block-head { margin-bottom: 4px; }
+body.araniyor .block-head h2 { font-size: 22px; }
+body.araniyor .block-head h2 small { font-family: var(--sans); font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 8px; letter-spacing: 0; }
+body.araniyor .reveal { opacity: 1; transform: none; }
+.block.bos { display: none; }
+.hic-yok { display: none; text-align: center; color: var(--muted); padding: 40px 0 0; font-size: 15px; }
+body.araniyor.sonucsuz .hic-yok { display: block; }
 
 /* ---------- Bölümler ---------- */
 .block { padding: 48px 0 32px; }
@@ -452,8 +470,6 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
     <section class="hero">
       <span class="eyebrow glass"><b></b>Hukuk sözlüğü ve mevzuat</span>
       <h1>Hukuku <em>sade</em> ve anlaşılır okumak için bir köşe.</h1>
-      <p class="lead">Sık karşılaşılan hukuki terimler ve temel kanun metinleri, tek sayfada.</p>
-
       <label class="big-search glass">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" id="ara" placeholder="Terim, anlam veya kanun ara…" autocomplete="off" aria-label="Sitede ara">
@@ -466,10 +482,12 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
       <p class="search-info" id="aramaBilgi" aria-live="polite"></p>
     </section>
 
+    <p class="hic-yok" id="hicYok"></p>
+
     <section id="sozluk" class="block reveal">
       <div class="block-head">
         <div>
-          <h2>Sözlük</h2>
+          <h2>Sözlük<small id="sozlukSay"></small></h2>
           <p>Ayrıntı, örnek kullanım ve ilgili kanun maddesi için bir terime tıkla.</p>
         </div>
       </div>
@@ -481,7 +499,7 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
     <section id="kanunlar" class="block reveal">
       <div class="block-head">
         <div>
-          <h2>Kanunlar</h2>
+          <h2>Kanunlar<small id="kanunSay"></small></h2>
           <p>Tam metni sayfadan ayrılmadan okumak için bir kanuna tıkla.</p>
         </div>
         <div class="chips" id="alanlar"></div>
@@ -727,12 +745,20 @@ function harfleriCiz() {
     harfler.map(h => `<button class="chip letter ${durum.harf === h ? "on" : ""}" data-harf="${h}">${h}</button>`).join("");
 }
 const terimAdi = (k, q) => { const ad = vurgula(k, q || ""); return LATINCE.includes(k) ? "<i>" + ad + "</i>" : ad; };
+// Arama puanı: terim adı aramayla başlıyorsa en üstte, sonra adında geçenler,
+// sonra anlamında, en son açıklamasında geçenler gelir.
+function terimPuani([k, a]) {
+  const q = durum.q, ad = kucuk(k), d = AYRINTI[k] || {};
+  if (ad === q) return 0;
+  if (ad.startsWith(q)) return 1;
+  if (ad.includes(q)) return 2;
+  if (kucuk(a).includes(q)) return 3;
+  if (kucuk((d.aciklama || "") + " " + (d.tur || "")).includes(q)) return 4;
+  return -1;
+}
 function sozlukFiltre() {
-  return sirali.filter(([k, a]) => {
-    const d = AYRINTI[k] || {};
-    return (!durum.harf || ilkHarf(k) === durum.harf) &&
-      (!durum.q || kucuk([k, a, d.aciklama || "", d.tur || ""].join(" ")).includes(durum.q));
-  });
+  const liste = sirali.filter(t => (!durum.harf || ilkHarf(t[0]) === durum.harf) && (!durum.q || terimPuani(t) >= 0));
+  return durum.q ? liste.sort((x, y) => terimPuani(x) - terimPuani(y)) : liste;
 }
 let gorunenTerimler = sirali;
 function sozluguCiz() {
@@ -854,9 +880,11 @@ function alanlariCiz() {
     `<button class="chip ${durum.alan === a ? "on" : ""}" data-alan="${a}">${a}</button>`).join("");
 }
 function kanunFiltre() {
-  return KANUNLAR.filter(k =>
+  const puan = k => kucuk(k.ad).startsWith(durum.q) || k.no.startsWith(durum.q) ? 0 : kucuk(k.ad).includes(durum.q) ? 1 : 2;
+  const liste = KANUNLAR.filter(k =>
     (durum.alan === "Tümü" || k.alan === durum.alan) &&
     (!durum.q || kucuk(k.no + " " + k.ad + " " + k.alan).includes(durum.q)));
+  return durum.q ? liste.sort((x, y) => puan(x) - puan(y)) : liste;
 }
 let gorunenKanunlar = KANUNLAR;
 function kanunlariCiz() {
@@ -884,9 +912,18 @@ $("#alanlar").addEventListener("click", e => {
 /* ---------- Genel arama ---------- */
 function hepsiniCiz() {
   const t = sozluguCiz(), k = kanunlariCiz();
-  $("#aramaBilgi").innerHTML = durum.q
-    ? `“${kacis($("#ara").value.trim())}” için <strong>${t}</strong> terim, <strong>${k}</strong> kanun bulundu · <button id="temizle">Temizle</button>`
-    : "";
+  const araniyor = !!durum.q;
+  const onceki = document.body.classList.contains("araniyor");
+  document.body.classList.toggle("araniyor", araniyor);
+  document.body.classList.toggle("sonucsuz", araniyor && !t && !k);
+  $("#sozluk").classList.toggle("bos", araniyor && !t);
+  $("#kanunlar").classList.toggle("bos", araniyor && !k);
+  $("#sozlukSay").textContent = araniyor ? t + " sonuç" : "";
+  $("#kanunSay").textContent = araniyor ? k + " sonuç" : "";
+  $("#hicYok").textContent = `“${$("#ara").value.trim()}” ile eşleşen terim veya kanun bulunamadı.`;
+  $("#aramaBilgi").innerHTML = araniyor ? `<button id="temizle">Aramayı temizle</button>` : "";
+  // arama başlayınca / bitince sayfayı en üste al ki sonuçlar arama kutusunun altında görünsün
+  if (araniyor !== onceki) window.scrollTo({ top: 0, behavior: "auto" });
 }
 $("#ara").addEventListener("input", e => {
   durum.q = kucuk(e.target.value.trim());
